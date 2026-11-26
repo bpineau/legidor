@@ -1,9 +1,10 @@
 package text
 
 import (
-	"github.com/bpineau/legidor/internal/model"
 	"strings"
 	"testing"
+
+	"github.com/bpineau/legidor/internal/model"
 )
 
 func TestSelectParentsAndDuplicates(t *testing.T) {
