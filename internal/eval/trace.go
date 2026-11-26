@@ -100,7 +100,7 @@ func ParseTrace(agent string, r io.Reader) (Measurement, error) {
 				}
 				m.CostUSD = e.Cost
 				if e.IsError || e.Subtype != "success" {
-					failure = fmt.Errorf("Claude terminal status: %s", e.Subtype)
+					failure = fmt.Errorf("unexpected Claude terminal status: %s", e.Subtype)
 				}
 			}
 		} else if agent == "codex" {
@@ -123,7 +123,7 @@ func ParseTrace(agent string, r io.Reader) (Measurement, error) {
 				}
 			}
 			if e.Type == "turn.failed" || e.Type == "error" {
-				failure = errors.New("Codex failed; inspect trace")
+				failure = errors.New("failed Codex turn: inspect trace")
 			}
 		} else {
 			return m, fmt.Errorf("unknown agent %q", agent)
