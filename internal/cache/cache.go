@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -60,6 +61,24 @@ func (c *Cache) Write(key string, data []byte, at time.Time) error {
 	}
 	return os.Rename(f.Name(), c.path(key))
 }
+
+// entryFile recognizes names produced by path. A cache root can contain other JSON files.
+func entryFile(e os.DirEntry) bool {
+	if !e.Type().IsRegular() {
+		return false
+	}
+	name, ok := strings.CutSuffix(e.Name(), ".json")
+	if !ok || len(name) != sha256.Size*2 {
+		return false
+	}
+	for _, c := range name {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
 func (c *Cache) Stats() (int, int64, error) {
 	es, e := os.ReadDir(c.Dir)
 	if os.IsNotExist(e) {
@@ -71,7 +90,7 @@ func (c *Cache) Stats() (int, int64, error) {
 	n := 0
 	var size int64
 	for _, v := range es {
-		if v.IsDir() || filepath.Ext(v.Name()) != ".json" {
+		if !entryFile(v) {
 			continue
 		}
 		i, e := v.Info()
@@ -92,8 +111,8 @@ func (c *Cache) Clear() error {
 		return e
 	}
 	for _, v := range es {
-		if !v.IsDir() && filepath.Ext(v.Name()) == ".json" {
-			if e = os.Remove(filepath.Join(c.Dir, v.Name())); e != nil {
+		if entryFile(v) {
+			if e = os.Remove(filepath.Join(c.Dir, v.Name())); e != nil && !os.IsNotExist(e) {
 				return e
 			}
 		}
