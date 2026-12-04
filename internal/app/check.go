@@ -83,6 +83,9 @@ func check(ctx context.Context, c *source.Client, name string, o options, in io.
 			continue
 		}
 		part := r.Part
+		if part != "" {
+			result.PartStatus = "not_evaluated"
+		}
 		r.Part = ""
 		r.Raw = ""
 		key, _ := json.Marshal(r)
@@ -129,7 +132,9 @@ func check(ctx context.Context, c *source.Client, name string, o options, in io.
 				result.Version = "not_in_force_at_date"
 			case "NO_VERSION_AT_DATE":
 				result.Identity = "confirmed"
-				result.Version = "no_version_at_date"
+				if result.Error.Exit == 1 {
+					result.Version = "no_version_at_date"
+				}
 			}
 			exit = max(exit, result.Error.Exit)
 		} else {
@@ -226,9 +231,6 @@ func diff(ctx context.Context, c *source.Client, r reference.Reference, o option
 	if e != nil {
 		return fail(out, errout, o.json, e)
 	}
-	if !a.Complete || !b.Complete {
-		return fail(out, errout, o.json, model.Err("UNSUPPORTED_CONTENT", 3, "cannot compare incomplete source texts"))
-	}
 	if a.ContentKind == "table_of_contents" || b.ContentKind == "table_of_contents" {
 		return fail(out, errout, o.json, model.Err("UNSUPPORTED_CONTENT", 3, "select an article before comparing text; a table of contents is not source content"))
 	}
@@ -241,6 +243,9 @@ func diff(ctx context.Context, c *source.Client, r reference.Reference, o option
 		if e != nil {
 			return fail(out, errout, o.json, e)
 		}
+	}
+	if !a.Complete || !b.Complete {
+		return fail(out, errout, o.json, model.Err("UNSUPPORTED_CONTENT", 3, "cannot compare incomplete source texts"))
 	}
 	changes := diffChanges(a, b)
 	complete := true

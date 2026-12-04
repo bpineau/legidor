@@ -152,6 +152,12 @@ func TestCodeAndSectionIndexDoesNotFetchArticles(t *testing.T) {
 		if err != nil || d.ContentKind != "table_of_contents" || len(d.Items) != 1 {
 			t.Fatalf("%+v %v", d, err)
 		}
+		if r.Kind == "section_index" {
+			resolved, err := reference.Parse(d.Provenance.URL)
+			if err != nil || resolved.Parent != "LEGITEXT000000000001" || resolved.ID != d.ID {
+				t.Errorf("unusable section permalink: %s", d.Provenance.URL)
+			}
+		}
 	}
 }
 
@@ -249,5 +255,62 @@ func TestPublishedHeaderSelectionAndAmbiguity(t *testing.T) {
 			t.Fatalf("extra source request: %d", calls)
 		}
 		server.Close()
+	}
+}
+
+func TestBOIPublicationLinkResolvesOnlyItsCurrentEdition(t *testing.T) {
+	const current = "https://bofip.impots.gouv.fr/bofip/123-PGP.html/identifiant=BOI-EXAMPLE-20250306"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		writeFixture(t, w, `{"total_count":1,"results":[{"identifiant_juridique":"BOI-EXAMPLE","debut_de_validite":"2025-03-06","permalien":"`+current+`","contenu_html":"<p>Evidence.</p>"}]}`)
+	}))
+	defer server.Close()
+	c := NewClient(Config{Environment: "test"}, cache.New(t.TempDir()))
+	c.BOFIURL = server.URL
+	for _, tc := range []struct {
+		url, date string
+		ok        bool
+	}{{current, "", true}, {strings.Replace(current, "20250306", "20240101", 1), "", false}, {"BOI-EXAMPLE", "2025-03-06", false}} {
+		ref, err := reference.Parse(tc.url)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ref, err = ref.Options(tc.date, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, err := c.Get(context.Background(), ref)
+		if (err == nil) != tc.ok || tc.ok && doc.Text != "Evidence." {
+			t.Errorf("%s %s: %v", tc.url, tc.date, err)
+		}
+	}
+}
+
+func TestAdministrativeCourtCitationChecksCourtAndDocket(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/token" {
+			writeFixture(t, w, `{"access_token":"fake","expires_in":3600}`)
+			return
+		}
+		writeFixture(t, w, `{"text":{"id":"CETATEXT000000000001","num":"123456","juridiction":"Conseil d'État","texte":"Decision.","dateTexte":"2025-10-09"}}`)
+	}))
+	defer server.Close()
+	c := NewClient(Config{ClientID: "example", ClientSecret: "example", Environment: "test"}, cache.New(t.TempDir()))
+	c.TokenURL = server.URL + "/token"
+	c.LFURL = server.URL
+	for _, court := range []string{"CE", "TA", "CAA"} {
+		ref, err := reference.Parse(court + " 2025-10-09 n° 123456")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ref.ID = "CETATEXT000000000001"
+		_, err = c.Get(context.Background(), ref)
+		if (err == nil) != (court == "CE") {
+			t.Errorf("%s: %v", court, err)
+		}
+	}
+	if r, err := reference.Parse("CAA 2025-10-09 n° 24PA01234"); err != nil || r.Number != "24PA01234" {
+		t.Errorf("CAA docket: %+v %v", r, err)
 	}
 }

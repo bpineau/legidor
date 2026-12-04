@@ -11,7 +11,7 @@ import (
 
 var anchorRE = regexp.MustCompile(`(?is)<a\b([^>]*)>(.*?)</a\s*>`)
 var hrefRE = regexp.MustCompile(`(?is)(?:^|\s)href\s*=\s*(?:"([^"]*)"|'([^']*)')`)
-var linkIDRE = regexp.MustCompile(`(?:LEGIARTI|JORFARTI|LEGITEXT|JORFTEXT|CETATEXT|JURITEXT|LEGISCTA)\d{12}|BOI-[A-Z0-9]+(?:-[A-Z0-9]+)*`)
+var linkIDRE = regexp.MustCompile(`(?:LEGIARTI|JORFARTI|LEGITEXT|JORFTEXT|CETATEXT|JURITEXT|CONSTEXT|KALIARTI|KALITEXT|KALISCTA|LEGISCTA)\d{12}|BOI-[A-Z0-9]+(?:-[A-Z0-9]+)*`)
 
 // Links returns explicit links to supported official sources, never inferred
 // references or fetched targets. Relative URLs use the document's permalink.
@@ -53,7 +53,11 @@ func Links(raw, base string) []model.Link {
 		}
 		seen[u.String()] = true
 		title, _ := HTML(m[2])
-		id := linkIDRE.FindString(u.Path)
+		id := ""
+		// In modern code URLs the parent precedes the target.
+		if ids := linkIDRE.FindAllString(u.Path, -1); len(ids) > 0 {
+			id = ids[len(ids)-1]
+		}
 		if id == "" {
 			// Legacy URLs can name both the target and its containing code.
 			// Query order must not make the parent look like the target.

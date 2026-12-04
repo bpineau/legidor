@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -126,6 +127,22 @@ func TestTextCheckRetainsTemporalEvidence(t *testing.T) {
 	for _, want := range []string{"A different commencement applies.", "Dates need review.", "source_complete: false", "Modifier"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q: %s", want, &out)
+		}
+	}
+}
+
+type failedOutput struct{}
+
+func (failedOutput) Write([]byte) (int, error) { return 0, errors.New("disk full") }
+
+func TestCLIReportsOutputFailure(t *testing.T) {
+	var diag bytes.Buffer
+	r := failedOutput{}
+	for _, args := range [][]string{{"version", "--json"}, {"refs", "-"}, {"help"}} {
+		diag.Reset()
+		code := Run(context.Background(), args, strings.NewReader("CGI 219"), r, &diag)
+		if code != 3 || !strings.Contains(diag.String(), "disk full") {
+			t.Errorf("%v: %d %q", args, code, diag.String())
 		}
 	}
 }

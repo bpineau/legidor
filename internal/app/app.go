@@ -46,7 +46,36 @@ func fail(out, errout io.Writer, jsonMode bool, e error) int {
 	}
 	return m.Exit
 }
+
+// outputWriter remembers a write failure across text and JSON rendering.
+type outputWriter struct {
+	writer io.Writer
+	err    error
+}
+
+func (w *outputWriter) Write(b []byte) (int, error) {
+	if w.err != nil {
+		return 0, w.err
+	}
+	n, err := w.writer.Write(b)
+	if n < len(b) && err == nil {
+		err = io.ErrShortWrite
+	}
+	w.err = err
+	return n, err
+}
+
 func Run(ctx context.Context, args []string, in io.Reader, out, errout io.Writer) int {
+	dst := &outputWriter{writer: out}
+	code := run(ctx, args, in, dst, errout)
+	if dst.err != nil {
+		_, _ = fmt.Fprintf(errout, "OUTPUT: cannot write result: %v\n", dst.err)
+		return 3
+	}
+	return code
+}
+
+func run(ctx context.Context, args []string, in io.Reader, out, errout io.Writer) int {
 	jsonMode := false
 	for _, a := range args {
 		if a == "--json" || a == "--json=true" {
@@ -202,11 +231,24 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errout io.Writer
 		if o.parts && r.Kind == "section" {
 			r.Kind = "section_index"
 		}
+		if o.links && r.Part != "" {
+			return fail(out, errout, o.json, model.Err("CONFLICT", 2, "--links lists document references; use an unselected reference"))
+		}
 		d, e := c.Get(ctx, r)
 		if e != nil {
 			return fail(out, errout, o.json, recoveryError(e, r, o))
 		}
 		d = compactMetadata(d, o.full)
+		if r.Part != "" {
+			d, e = selectPart(d, r.Part)
+			if e != nil {
+				recovery := o
+				if recovery.date == "" {
+					recovery.date = d.Date
+				}
+				return fail(out, errout, o.json, recoveryError(e, r, recovery))
+			}
+		}
 		if cmd == "resolve" {
 			d.Text = ""
 			d.HTML = ""
@@ -218,9 +260,6 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errout io.Writer
 				return 3
 			}
 			return 0
-		}
-		if o.links && r.Part != "" {
-			return fail(out, errout, o.json, model.Err("CONFLICT", 2, "--links lists document references; use an unselected reference"))
 		}
 		if o.links {
 			if d.HTML == "" {
@@ -239,16 +278,6 @@ func Run(ctx context.Context, args []string, in io.Reader, out, errout io.Writer
 				return 3
 			}
 			return 0
-		}
-		if r.Part != "" {
-			d, e = selectPart(d, r.Part)
-			if e != nil {
-				recovery := o
-				if recovery.date == "" {
-					recovery.date = d.Date
-				}
-				return fail(out, errout, o.json, recoveryError(e, r, recovery))
-			}
 		}
 		if o.grep != "" {
 			ms := legaltext.Grep(d.Text, o.grep, d.Parts)
@@ -413,7 +442,7 @@ func selectPart(d model.Document, label string) (model.Document, error) {
 }
 func validateCommandOptions(cmd string, o options) error {
 	allowed := map[string]string{
-		"get": "date part parts grep full cursor links", "resolve": "date parse-only full",
+		"get": "date part parts grep full cursor links", "resolve": "date part parse-only full",
 		"search": "date in limit cursor", "check": "full", "refs": "diff", "versions": "since full",
 		"diff": "from to part full", "auth": "", "cache": "",
 	}

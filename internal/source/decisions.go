@@ -37,12 +37,19 @@ func (c *Client) judiSearch(ctx context.Context, query string, limit, page int, 
 	} else {
 		return s, unexpected("Judilibre count")
 	}
+	s.TotalUnit = "documents"
 	if relaxed, _ := raw["relaxed"].(bool); relaxed {
 		s.Stability += " Search was relaxed by the source."
 	}
 	for _, r := range array(raw, "results") {
 		id := str(r, "id")
+		if id == "" {
+			return s, unexpected("Judilibre search identifier")
+		}
 		s.Hits = append(s.Hits, model.Hit{ID: "JUDI:" + id, Title: str(r, "jurisdiction") + " " + str(r, "chamber") + " " + str(r, "decision_date"), Number: str(r, "number"), URL: "https://www.courdecassation.fr/decision/" + id})
+	}
+	if len(s.Hits) == 0 && page*limit < s.Total {
+		return s, unexpected("Judilibre search results")
 	}
 	return s, nil
 }
@@ -66,8 +73,8 @@ func (c *Client) decision(ctx context.Context, r reference.Reference) (model.Doc
 		if e != nil {
 			return model.Document{}, e
 		}
-		if s.Total > 100 {
-			return model.Document{}, model.Err("AMBIGUOUS_REFERENCE", 3, "more than 100 decision candidates; refine the reference")
+		if !searchExhausted(s) {
+			return model.Document{}, model.Err("AMBIGUOUS_REFERENCE", 3, "decision search is incomplete; refine the reference")
 		}
 		var candidates []model.Hit
 		for _, h := range s.Hits {
@@ -115,8 +122,15 @@ func (c *Client) decision(ctx context.Context, r reference.Reference) (model.Doc
 	if d.ID != r.ID || !numberMatches || (r.DecisionDate != "" && d.Publication != r.DecisionDate) {
 		return d, model.Err("IDENTITY_MISMATCH", 1, "decision number, ECLI or date differs")
 	}
-	if r.Nature == "CE" && !strings.HasPrefix(str(a, "juridiction"), "Conseil d'") {
-		return d, model.Err("IDENTITY_MISMATCH", 1, "decision is not from the Conseil d'Etat")
+	if r.Nature != "" {
+		court := strings.NewReplacer("’", "'", "é", "e").Replace(strings.ToLower(str(a, "juridiction")))
+		if court == "" {
+			return d, model.Err("IDENTITY_UNVERIFIED", 3, "source does not identify the administrative court")
+		}
+		want := map[string]string{"CE": "conseil d'etat", "CAA": "cour administrative d'appel", "TA": "tribunal administratif"}[r.Nature]
+		if want == "" || (court != want && !strings.HasPrefix(court, want+" ")) {
+			return d, model.Err("IDENTITY_MISMATCH", 1, "decision is not from the requested administrative court %s", r.Nature)
+		}
 	}
 	d.Complete = d.Text != "" && len(d.Unsupported) == 0
 	return d, nil
@@ -130,7 +144,7 @@ func (c *Client) judi(ctx context.Context, r reference.Reference) (model.Documen
 		if e != nil {
 			return model.Document{}, e
 		}
-		if s.Total > 50 {
+		if s.Total > len(s.Hits) {
 			return model.Document{}, model.Err("AMBIGUOUS_REFERENCE", 3, "too many decision candidates; specify date or identifier")
 		}
 		var hits []model.Hit

@@ -5,13 +5,30 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/bpineau/legidor/internal/model"
 	"github.com/bpineau/legidor/internal/reference"
 )
 
-const extractionCode = `(?:(?:CGI(?: ann\. (?:II|III|IV|I))?|CSS|CMF|CoMoFi|LPF|CCH|CPCE|CGCT|CSP|CIBS)\b|C\. (?:civ|trav|assur|conso|com|urb)\.)`
+// Prefer the longest alias so that an annex cannot silently become the main code.
+var extractionCode = func() string {
+	var names []string
+	for _, code := range reference.Codes {
+		names = append(names, code.Name)
+		names = append(names, code.Aliases...)
+	}
+	sort.SliceStable(names, func(i, j int) bool { return len(names[i]) > len(names[j]) })
+	for i, name := range names {
+		names[i] = regexp.QuoteMeta(name)
+		if !strings.HasSuffix(name, ".") {
+			names[i] += `\b`
+		}
+	}
+	return "(?i:" + strings.Join(names, "|") + ")"
+}()
+
 const extractionArticle = `(?:[Aa]rt(?:icle)?\.?\s+)?` + reference.ArticleNumberPattern
 const extractionParts = `(?:[,\s]+(?:[IVX]+\b|[a-z]\b|\d+°(?:-\d+)?(?:\s+` + reference.LatinSuffixPattern + `)?\b|\d+°|\d+\b))*`
 
@@ -32,7 +49,7 @@ var extractionPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`\b` + extractionArticle + extractionParts + `\s+` + extractionCode),
 	regexp.MustCompile(`(?i)` + reference.NumberedTextPattern),
 	regexp.MustCompile(`(?:LFI|LFSS|LFR) \d{4}(?: art\. \d+)?`),
-	regexp.MustCompile(`(?:CE|Cass\. (?:com\.|[123]e civ\.)) \d{4}-\d{2}-\d{2} n° [\d.-]+`),
+	regexp.MustCompile(`(?:CE|CAA|TA|Cass\. (?:com\.|[123]e civ\.)) \d{4}-\d{2}-\d{2} n° (?:\d{2}[A-Z]{2}\d{4,6}|[\d.-]+)`),
 }
 
 func refs(name string, o options, in io.Reader, out, errout io.Writer) int {

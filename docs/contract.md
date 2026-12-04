@@ -12,9 +12,13 @@ Selection can be complete even when unsupported content exists elsewhere. In thi
 
 Check emits one JSON object per input line in input order. Each includes separate `identity`, `version`, `part`, `quote`, `changed_since`, and `applicability` fields. `applicability` is always `not_evaluated`. Operational failures leave unestablished checks `not_evaluated` and include an error, rather than fabricating a negative finding.
 
+A date embedded in a BOFiP permalink identifies its publication. The current corpus can resolve that link when its identifier and publication date match the current record. An explicit historical consultation date remains indeterminate. BOFiP search returns numbered doctrine records and excludes editorial notices before counting and paginating. A positive upstream total with no readable results on an expected page is a source-format error.
+
 Batch documents retain NOTA, modification links and warnings, also shown in text mode. The article interval alone does not establish the effective period of every subdivision. `refs` is assisted extraction: ambiguous numeric lists produce diagnostics on stderr and exit 3, while independently recognized citations are still emitted. Explicit plural article lists and BOFiP paragraph lists are expanded.
 
-Article `state` is source-supplied. `next_versions` contains the closest later valid intervals from the same article's history, not successor article numbers after recodification. A known article without a version at the requested date returns `NO_VERSION_AT_DATE` and available interval information. All-state search candidates are checked against consulted code identity; annex titles in search are not authoritative.
+Article `state` is source-supplied. `next_versions` contains the closest later valid intervals from the same article's history, not successor article numbers after recodification. A known article without a version at the requested date returns `NO_VERSION_AT_DATE` and available interval information. When validity metadata is missing, batch verification leaves the version indeterminate. An established absence at the requested date is reported separately.
+
+All-state search candidates are checked against consulted code identity; annex titles in search are not authoritative.
 
 `check` may reinterpret a Roman article suffix as a subdivision only after dated and complete all-state searches establish that the exact article is absent. It records the interpretation in document warnings and preserves the input citation. Existing but unavailable, withdrawn or unconsultable exact articles do not authorize a retry. Code-less `refs` candidates produce stderr diagnostics and exit 3 rather than invented code names.
 

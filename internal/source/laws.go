@@ -376,7 +376,8 @@ func (c *Client) collection(ctx context.Context, r reference.Reference) (model.D
 		}
 		d.ID = r.ID
 		d.Title = str(root, "title")
-		d.Provenance.URL = officialURL(r.ID, r.Date)
+		d.Parent = parent
+		d.Provenance.URL = sectionURL(parent, r.ID, r.Date)
 	}
 	if r.Kind == "code" || r.Kind == "section_index" {
 		d.ContentKind = "table_of_contents"
@@ -391,7 +392,7 @@ func (c *Client) collection(ctx context.Context, r reference.Reference) (model.D
 				id = str(s, "cid")
 			}
 			order, _ := s["intOrdre"].(float64)
-			entries = append(entries, entry{order, model.Link{ID: id, Title: str(s, "title"), Type: "section", URL: "https://www.legifrance.gouv.fr/codes/section_lc/" + parent + "/" + id + "/" + r.Date}})
+			entries = append(entries, entry{order, model.Link{ID: id, Title: str(s, "title"), Type: "section", URL: sectionURL(parent, id, r.Date)}})
 		}
 		for _, a := range array(root, "articles") {
 			id := str(a, "id")
@@ -453,6 +454,10 @@ func (c *Client) collection(ctx context.Context, r reference.Reference) (model.D
 	}
 	d.Text = strings.Join(texts, "\n\n")
 	return d, nil
+}
+
+func sectionURL(parent, section, date string) string {
+	return "https://www.legifrance.gouv.fr/codes/section_lc/" + parent + "/" + section + "/" + date
 }
 
 func sameNature(want, got, title string) bool {

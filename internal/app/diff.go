@@ -1,6 +1,8 @@
 package app
 
 import (
+	"slices"
+
 	"github.com/bpineau/legidor/internal/model"
 	legaltext "github.com/bpineau/legidor/internal/text"
 )
@@ -24,18 +26,32 @@ func diffChanges(a, b model.Document) []map[string]string {
 			pieces["preamble"] = d.Text[:roots[0].Start]
 			labels = append(labels, "preamble")
 		}
-		for _, p := range roots {
+		for i, p := range roots {
 			if _, ok := pieces[p.Label]; ok {
 				return nil, nil, false
 			}
-			pieces[p.Label] = d.Text[p.Start:p.End]
+			end := len(d.Text)
+			if i+1 < len(roots) {
+				end = roots[i+1].Start
+			}
+			pieces[p.Label] = d.Text[p.Start:end]
 			labels = append(labels, p.Label)
 		}
 		return pieces, labels, true
 	}
 	left, labels, ok1 := split(a)
 	right, other, ok2 := split(b)
-	if !ok1 || !ok2 {
+	// Comparing only by label loses moves of otherwise identical subdivisions.
+	common := func(order []string, pieces map[string]string) []string {
+		var kept []string
+		for _, label := range order {
+			if _, ok := pieces[label]; ok {
+				kept = append(kept, label)
+			}
+		}
+		return kept
+	}
+	if !ok1 || !ok2 || !slices.Equal(common(labels, right), common(other, left)) {
 		if a.Text != b.Text {
 			changes = append(changes, map[string]string{"part": "", "diff": legaltext.Diff(a.Text, b.Text)})
 		}

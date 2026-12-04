@@ -171,6 +171,9 @@ func (c *Client) lfSearch(ctx context.Context, fond string, fields, filters []ob
 			}
 		}
 	}
+	if len(s.Hits) == 0 && (page-1)*limit < s.Total {
+		return s, unexpected("Legifrance search results")
+	}
 	return s, nil
 }
 func unique(s model.Search) (model.Hit, error) {

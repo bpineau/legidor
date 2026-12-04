@@ -12,20 +12,21 @@ import (
 )
 
 type Reference struct {
-	Kind         string `json:"kind"`
-	Raw          string `json:"raw"`
-	Code         string `json:"code,omitempty"`
-	Number       string `json:"number,omitempty"`
-	Article      string `json:"article,omitempty"`
-	Part         string `json:"part,omitempty"`
-	ID           string `json:"id,omitempty"`
-	Parent       string `json:"parent,omitempty"`
-	End          string `json:"end,omitempty"`
-	Date         string `json:"date,omitempty"`
-	DecisionDate string `json:"decision_date,omitempty"`
-	TextDate     string `json:"text_date,omitempty"`
-	URL          string `json:"url,omitempty"`
-	Nature       string `json:"nature,omitempty"`
+	Kind            string `json:"kind"`
+	Raw             string `json:"raw"`
+	Code            string `json:"code,omitempty"`
+	Number          string `json:"number,omitempty"`
+	Article         string `json:"article,omitempty"`
+	Part            string `json:"part,omitempty"`
+	ID              string `json:"id,omitempty"`
+	Parent          string `json:"parent,omitempty"`
+	End             string `json:"end,omitempty"`
+	Date            string `json:"date,omitempty"`
+	DecisionDate    string `json:"decision_date,omitempty"`
+	TextDate        string `json:"text_date,omitempty"`
+	PublicationDate string `json:"publication_date,omitempty"`
+	URL             string `json:"url,omitempty"`
+	Nature          string `json:"nature,omitempty"`
 }
 type Code struct {
 	Key, Name string
@@ -85,7 +86,7 @@ var boiRE = regexp.MustCompile(`^(BOI-[A-Z0-9]+(?:-[A-Z0-9]+)*?)(?:\s*§\s*(\d+(
 const NumberedTextPattern = `(loi|décret|decret|ordonnance|arrêté|arrete)\s+(?:n[°o]\s*)?(\d{2}(?:\d{2})?-\d+)(?:\s+du\s+(\d{1,2}|1er)\s+(janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre)\s+(\d{4}))?(?:\s+art(?:icle)?\.?\s+([\w.-]+))?`
 
 var lawRE = regexp.MustCompile(`(?i)^` + NumberedTextPattern + `$`)
-var decisionRE = regexp.MustCompile(`(?i)^(CE|CAA|TA|Cass\.(?:\s+[a-z0-9èé]+\.?)*)\s+(\d{4}-\d{2}-\d{2})\s+n[°o]\s*([\d.-]+)$`)
+var decisionRE = regexp.MustCompile(`(?i)^(CE|CAA|TA|Cass\.(?:\s+[a-z0-9èé]+\.?)*)\s+(\d{4}-\d{2}-\d{2})\s+n[°o]\s*([\d.-]+|\d{2}[A-Z]{2}\d{4,6})$`)
 var partRE = regexp.MustCompile(`^(?:(?:[IVX]+|[A-Z]|\d+(?:°(?:-\d+)?)?|[a-z])(?:\s+` + LatinSuffixPattern + `\b)?|alinéa\s+\d+)(?:\s+(?:(?:[IVX]+|[A-Z]|\d+(?:°(?:-\d+)?)?|[a-z])(?:\s+` + LatinSuffixPattern + `\b)?))*$`)
 
 func NormalizeNumber(s string) string {
@@ -184,8 +185,8 @@ func Parse(input string) (Reference, error) {
 				m := dateRE.FindStringSubmatch(v)
 				if len(m) > 0 {
 					v = strings.TrimSuffix(v, "-"+m[1])
-					r.Date = m[1][:4] + "-" + m[1][4:6] + "-" + m[1][6:]
-					if !ValidDate(r.Date) {
+					r.PublicationDate = m[1][:4] + "-" + m[1][4:6] + "-" + m[1][6:]
+					if !ValidDate(r.PublicationDate) {
 						return bad()
 					}
 				}

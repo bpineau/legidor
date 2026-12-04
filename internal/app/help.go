@@ -39,8 +39,8 @@ Examples:
   legidor get 'BOI-RSA-PENS-30-10-20 §90..120'
 Errors: IDENTITY_MISMATCH, PART_NOT_FOUND, STRUCTURE_UNRECOGNIZED, VERSION_CONFLICT, AUTH.
 `,
-		"resolve": `Usage: legidor resolve REF [--date YYYY-MM-DD] [--parse-only] [--full]
-Resolve and independently check identity. --parse-only performs no network calls and does not validate existence.
+		"resolve": `Usage: legidor resolve REF [--date YYYY-MM-DD] [--part LABEL] [--parse-only] [--full]
+Resolve the reference and verify any requested subdivision. --parse-only performs no network calls and does not validate existence.
 Examples:
   legidor resolve 'CGI 150-0 D, 11' --parse-only --json
   legidor resolve 'CSS L742-1' --date 2025-12-31

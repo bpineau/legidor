@@ -77,6 +77,9 @@ func TestExtractCompoundPartsAndLists(t *testing.T) {
 		{"articles 219, 1426 et 1427 C. civ.", []string{"CIV|219|", "CIV|1426|", "CIV|1427|"}, 0},
 		{"art. 219, 1426 C. civ.", nil, 3},
 		{"CIBS L213-82", []string{"CIBS|L213-82|"}, 0},
+		{"article 41 DN CGI annexe III", []string{"CGI-III|41 DN|"}, 0},
+		{"art. 2 CGI-IV", []string{"CGI-IV|2|"}, 0},
+		{"CGI-II 41 DN", []string{"CGI-II|41 DN|"}, 0},
 	} {
 		var out, diag bytes.Buffer
 		code := refs("-", options{}, strings.NewReader(tc.input), &out, &diag)

@@ -227,3 +227,10 @@ func TestParagraphRangeRejectsNonBOIStructure(t *testing.T) {
 		t.Fatal("silently interpreted a statute as BOFiP")
 	}
 }
+
+func TestSectionLinkIdentifiesSectionRatherThanCode(t *testing.T) {
+	links := Links(`<a href="/codes/section_lc/LEGITEXT000000000001/LEGISCTA000000000002/2025-01-01">Section</a>`, "https://www.legifrance.gouv.fr/")
+	if len(links) != 1 || links[0].ID != "LEGISCTA000000000002" {
+		t.Fatalf("%+v", links)
+	}
+}

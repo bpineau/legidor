@@ -27,6 +27,9 @@ func (c *Client) bofip(ctx context.Context, r reference.Reference) (model.Docume
 	}
 	rows := array(raw, "results")
 	if len(rows) == 0 {
+		if count, ok := raw["total_count"].(float64); !ok || count != 0 {
+			return d, unexpected("BOFiP results")
+		}
 		return d, model.Err("NOT_FOUND_IN_CORPUS", 1, "BOI not found in current doctrine corpus")
 	}
 	if len(rows) != 1 {
@@ -34,6 +37,9 @@ func (c *Client) bofip(ctx context.Context, r reference.Reference) (model.Docume
 	}
 	row := rows[0]
 	d.ID = str(row, "identifiant_juridique")
+	if d.ID == "" {
+		return d, unexpected("BOFiP identifier")
+	}
 	if d.ID != r.Number {
 		return d, model.Err("IDENTITY_MISMATCH", 1, "BOI identifier differs")
 	}
@@ -45,14 +51,14 @@ func (c *Client) bofip(ctx context.Context, r reference.Reference) (model.Docume
 		return d, model.Err("UNSUPPORTED_CONTENT", 3, "BOI has no HTML paragraph structure")
 	}
 	d.Text, d.Parts, d.Unsupported = legaltext.BOI(d.HTML)
-	if r.Date != "" && r.Date != c.today() {
+	if (r.PublicationDate != "" && r.PublicationDate != d.Start) || (r.Date != "" && r.Date != c.today()) {
 		return d, model.Err("NO_VERSION_AT_DATE", 3, "bofip-vigueur cannot establish historical doctrine; current version starts %s; official permalink: %s", d.Start, d.Provenance.URL)
 	}
 	d.Complete = len(d.Unsupported) == 0 && strings.TrimSpace(d.Text) != ""
 	return d, nil
 }
 func (c *Client) bofipSearch(ctx context.Context, query string, limit, offset int) (model.Search, error) {
-	q := url.Values{"where": {"search(" + strconv.Quote(query) + ")"}, "limit": {strconv.Itoa(limit)}, "offset": {strconv.Itoa(offset)}, "select": {"identifiant_juridique,titre,permalien,debut_de_validite"}, "order_by": {"identifiant_juridique"}}
+	q := url.Values{"where": {"search(" + strconv.Quote(query) + `) AND startswith(identifiant_juridique, "BOI-")`}, "limit": {strconv.Itoa(limit)}, "offset": {strconv.Itoa(offset)}, "select": {"identifiant_juridique,titre,permalien,debut_de_validite"}, "order_by": {"identifiant_juridique"}}
 	b, p, e := c.JSON(ctx, "GET", c.BOFIURL+"?"+q.Encode(), nil, false, currentTTL)
 	s := model.Search{Schema: model.Schema, Hits: []model.Hit{}, Sort: "identifiant_juridique", Stability: "Weekly current-doctrine corpus; pagination can move after an update.", Provenance: p, Complete: true}
 	s.Provenance.Source = "bofip"
@@ -69,8 +75,16 @@ func (c *Client) bofipSearch(ctx context.Context, query string, limit, offset in
 		return s, unexpected("BOFiP count")
 	}
 	s.Total = int(total)
+	s.TotalUnit = "documents"
 	for _, row := range array(raw, "results") {
-		s.Hits = append(s.Hits, model.Hit{ID: str(row, "identifiant_juridique"), Title: strings.TrimSpace(str(row, "titre")), URL: str(row, "permalien"), Start: str(row, "debut_de_validite")})
+		id := str(row, "identifiant_juridique")
+		if !strings.HasPrefix(id, "BOI-") {
+			return s, unexpected("BOFiP search identifier")
+		}
+		s.Hits = append(s.Hits, model.Hit{ID: id, Title: strings.TrimSpace(str(row, "titre")), URL: str(row, "permalien"), Start: str(row, "debut_de_validite")})
+	}
+	if len(s.Hits) == 0 && offset < s.Total {
+		return s, unexpected("BOFiP search results")
 	}
 	return s, nil
 }
