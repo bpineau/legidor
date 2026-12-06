@@ -5,3 +5,4 @@
 *.env.*
 coverage.out
 .DS_Store
+scratch/collab/
